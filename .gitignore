@@ -1,4 +1,13 @@
-node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+ENV/
 .env
 .env.local
-*.log
+.pytest_cache/
+.coverage
+htmlcov/
+node_modules/
