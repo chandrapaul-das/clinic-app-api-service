@@ -2,7 +2,6 @@ from pydantic import BaseModel, EmailStr, Field
 from typing import Any, Optional, List, Dict
 from datetime import datetime, date
 
-# 1. Feature Flags
 class FeatureFlags(BaseModel):
     enable_lab_orders: bool = True
     enable_prescriptions: bool = True
@@ -11,7 +10,6 @@ class FeatureFlags(BaseModel):
     enable_online_requests: bool = True
     enable_instalments: bool = True
 
-# 2. Auth & Registration
 class RegisterTenantRequest(BaseModel):
     name: str
     email: str
@@ -20,6 +18,7 @@ class RegisterTenantRequest(BaseModel):
     brandName: str
     primaryColor: Optional[str] = "#0D9488"
     secondaryColor: Optional[str] = "#0284C7"
+    gradientColors: Optional[List[str]] = Field(default_factory=lambda: ["#FFF7ED", "#FED7AA", "#E0F2FE", "#38BDF8"])
     branchName: Optional[str] = "Main Clinic"
     branchCode: Optional[str] = "MAIN"
     features: Optional[FeatureFlags] = Field(default_factory=FeatureFlags)
@@ -41,6 +40,7 @@ class TenantConfigDto(BaseModel):
     logo_url: Optional[str] = None
     primary_color: Optional[str] = "#0D9488"
     secondary_color: Optional[str] = "#0284C7"
+    gradient_colors: Optional[List[str]] = Field(default_factory=lambda: ["#FFF7ED", "#FED7AA", "#E0F2FE", "#38BDF8"])
     rx_header_text: Optional[str] = ""
     invoice_footer_text: Optional[str] = "Thank you for choosing our clinic."
     currency_symbol: Optional[str] = "₹"
@@ -60,7 +60,6 @@ class AuthResponse(BaseModel):
     branches: List[BranchDto]
     primaryBranchId: Optional[str] = None
 
-# 3. Patients
 class PatientDto(BaseModel):
     id: str
     pt_code: str
@@ -82,7 +81,6 @@ class CreatePatientRequest(BaseModel):
     medicalHistory: Optional[str] = ""
     primaryBranchId: Optional[str] = None
 
-# 4. Schedule & Appointments
 class AppointmentDto(BaseModel):
     id: str
     case_id: Optional[str] = None
@@ -125,7 +123,6 @@ class AppointmentRequestDto(BaseModel):
     created_at: str
     branch_name: Optional[str] = None
 
-# 5. Cases & Billing
 class CaseDto(BaseModel):
     id: str
     title: str
@@ -163,7 +160,6 @@ class PendingDueDto(BaseModel):
     total_paid: float
     balance_due: float
 
-# 6. Lab, Rx & Media
 class LabOrderDto(BaseModel):
     id: str
     order_no: str

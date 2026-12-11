@@ -1,5 +1,5 @@
 -- =============================================================================
--- Multi-Tenant Dental SaaS Database Schema
+-- Multi-Tenant Dental SaaS Database Schema (maft.ai)
 -- Target Database: Neon PostgreSQL
 -- =============================================================================
 
@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS tenant_settings (
     logo_url TEXT,
     primary_color VARCHAR(10) NOT NULL DEFAULT '#0D9488',
     secondary_color VARCHAR(10) NOT NULL DEFAULT '#0284C7',
+    gradient_colors JSONB NOT NULL DEFAULT '["#FFF7ED", "#FED7AA", "#E0F2FE", "#38BDF8"]'::jsonb,
     rx_header_text TEXT DEFAULT '',
     invoice_footer_text TEXT DEFAULT 'Thank you for choosing our clinic.',
     currency_symbol VARCHAR(10) DEFAULT '₹',

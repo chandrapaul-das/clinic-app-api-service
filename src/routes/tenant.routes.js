@@ -1,14 +1,13 @@
 const express = require('express');
 const { query } = require('../config/db');
-const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
-// Get Tenant Configuration (Branding + Features)
 router.get('/config', authenticateToken, async (req, res) => {
   try {
     const result = await query(
-      'SELECT brand_name, logo_url, primary_color, secondary_color, rx_header_text, invoice_footer_text, currency_symbol, features FROM tenant_settings WHERE tenant_id = $1',
+      'SELECT brand_name, logo_url, primary_color, secondary_color, gradient_colors, rx_header_text, invoice_footer_text, currency_symbol, features FROM tenant_settings WHERE tenant_id = $1',
       [req.user.tenantId]
     );
 
@@ -22,9 +21,8 @@ router.get('/config', authenticateToken, async (req, res) => {
   }
 });
 
-// Update Tenant Configuration (Cosmetics + Features)
 router.put('/config', authenticateToken, async (req, res) => {
-  const { brandName, logoUrl, primaryColor, secondaryColor, rxHeaderText, invoiceFooterText, currencySymbol, features } = req.body;
+  const { brandName, logoUrl, primaryColor, secondaryColor, gradientColors, rxHeaderText, invoiceFooterText, currencySymbol, features } = req.body;
 
   try {
     await query(
@@ -33,17 +31,19 @@ router.put('/config', authenticateToken, async (req, res) => {
            logo_url = COALESCE($2, logo_url),
            primary_color = COALESCE($3, primary_color),
            secondary_color = COALESCE($4, secondary_color),
-           rx_header_text = COALESCE($5, rx_header_text),
-           invoice_footer_text = COALESCE($6, invoice_footer_text),
-           currency_symbol = COALESCE($7, currency_symbol),
-           features = COALESCE($8::jsonb, features),
+           gradient_colors = COALESCE($5::jsonb, gradient_colors),
+           rx_header_text = COALESCE($6, rx_header_text),
+           invoice_footer_text = COALESCE($7, invoice_footer_text),
+           currency_symbol = COALESCE($8, currency_symbol),
+           features = COALESCE($9::jsonb, features),
            updated_at = NOW()
-       WHERE tenant_id = $9`,
+       WHERE tenant_id = $10`,
       [
         brandName,
         logoUrl,
         primaryColor,
         secondaryColor,
+        gradientColors ? JSON.stringify(gradientColors) : null,
         rxHeaderText,
         invoiceFooterText,
         currencySymbol,
@@ -58,7 +58,6 @@ router.put('/config', authenticateToken, async (req, res) => {
   }
 });
 
-// Get Tenant Branches List
 router.get('/branches', authenticateToken, async (req, res) => {
   try {
     const result = await query(
@@ -71,7 +70,6 @@ router.get('/branches', authenticateToken, async (req, res) => {
   }
 });
 
-// Add New Branch
 router.post('/branches', authenticateToken, async (req, res) => {
   const { name, code, address, phone } = req.body;
 
@@ -86,7 +84,6 @@ router.post('/branches', authenticateToken, async (req, res) => {
       [req.user.tenantId, name, code, address || '', phone || '']
     );
 
-    // Auto-link current user to newly created branch
     await query(
       'INSERT INTO user_branches (user_id, branch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
       [req.user.userId, result.rows[0].id]

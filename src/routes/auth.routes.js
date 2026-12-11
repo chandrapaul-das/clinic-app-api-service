@@ -6,11 +6,9 @@ const { JWT_SECRET, authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
-// =============================================================================
-// 1. REGISTER TENANT & ADMIN USER (FIRST TIME ONBOARDING)
-// =============================================================================
+// REGISTER TENANT & ADMIN USER
 router.post('/register-tenant', async (req, res) => {
-  const { name, email, phone, password, brandName, primaryColor, secondaryColor, features, branchName, branchCode } = req.body;
+  const { name, email, phone, password, brandName, primaryColor, secondaryColor, gradientColors, features, branchName, branchCode } = req.body;
 
   if (!name || !email || !phone || !password || !brandName) {
     return res.status(400).json({ error: 'Missing required fields: name, email, phone, password, brandName' });
@@ -22,17 +20,16 @@ router.post('/register-tenant', async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    // Generate Tenant Slug
     const slug = brandName.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.floor(1000 + Math.random() * 9000);
 
-    // 1. Create Tenant
+    // 1. Tenant
     const tenantRes = await client.query(
       'INSERT INTO tenants (name, slug) VALUES ($1, $2) RETURNING id',
       [brandName, slug]
     );
     const tenantId = tenantRes.rows[0].id;
 
-    // 2. Create Tenant Settings
+    // 2. Tenant Settings (Cosmetics + 4-Color Gradient + Features)
     const defaultFeatures = features || {
       enable_lab_orders: true,
       enable_prescriptions: true,
@@ -42,19 +39,22 @@ router.post('/register-tenant', async (req, res) => {
       enable_instalments: true
     };
 
+    const defaultGradients = gradientColors || ["#FFF7ED", "#FED7AA", "#E0F2FE", "#38BDF8"];
+
     await client.query(
-      `INSERT INTO tenant_settings (tenant_id, brand_name, primary_color, secondary_color, features)
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO tenant_settings (tenant_id, brand_name, primary_color, secondary_color, gradient_colors, features)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)`,
       [
         tenantId,
         brandName,
         primaryColor || '#0D9488',
         secondaryColor || '#0284C7',
+        JSON.stringify(defaultGradients),
         JSON.stringify(defaultFeatures)
       ]
     );
 
-    // 3. Create Tenant Owner Role
+    // 3. Role
     const roleRes = await client.query(
       `INSERT INTO roles (tenant_id, name, is_system, permissions)
        VALUES ($1, 'Tenant Owner', true, $2) RETURNING id`,
@@ -62,7 +62,7 @@ router.post('/register-tenant', async (req, res) => {
     );
     const roleId = roleRes.rows[0].id;
 
-    // 4. Create Initial Branch
+    // 4. Branch
     const code = branchCode || 'MAIN';
     const branchRes = await client.query(
       `INSERT INTO branches (tenant_id, name, code)
@@ -71,7 +71,7 @@ router.post('/register-tenant', async (req, res) => {
     );
     const branchId = branchRes.rows[0].id;
 
-    // 5. Create Admin User
+    // 5. User
     const hashedPassword = await bcrypt.hash(password, 10);
     const userRes = await client.query(
       `INSERT INTO users (tenant_id, name, phone, email, password_hash, role_id)
@@ -80,13 +80,7 @@ router.post('/register-tenant', async (req, res) => {
     );
     const userId = userRes.rows[0].id;
 
-    // Link Admin to Initial Branch
-    await client.query(
-      'INSERT INTO user_branches (user_id, branch_id) VALUES ($1, $2)',
-      [userId, branchId]
-    );
-
-    // Set Tenant Owner Reference
+    await client.query('INSERT INTO user_branches (user_id, branch_id) VALUES ($1, $2)', [userId, branchId]);
     await client.query('UPDATE tenants SET owner_user_id = $1 WHERE id = $2', [userId, tenantId]);
 
     await client.query('COMMIT');
@@ -107,6 +101,7 @@ router.post('/register-tenant', async (req, res) => {
         slug,
         primaryColor: primaryColor || '#0D9488',
         secondaryColor: secondaryColor || '#0284C7',
+        gradientColors: defaultGradients,
         features: defaultFeatures
       },
       user: {
@@ -129,9 +124,7 @@ router.post('/register-tenant', async (req, res) => {
   }
 });
 
-// =============================================================================
-// 2. MULTI-TENANT LOGIN
-// =============================================================================
+// LOGIN
 router.post('/login', async (req, res) => {
   const { identifier, password } = req.body;
 
@@ -158,13 +151,11 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    // Tenant Config
     const settingsRes = await query(
-      'SELECT brand_name, logo_url, primary_color, secondary_color, rx_header_text, invoice_footer_text, currency_symbol, features FROM tenant_settings WHERE tenant_id = $1',
+      'SELECT brand_name, logo_url, primary_color, secondary_color, gradient_colors, rx_header_text, invoice_footer_text, currency_symbol, features FROM tenant_settings WHERE tenant_id = $1',
       [user.tenant_id]
     );
 
-    // User Branches
     const branchesRes = await query(
       `SELECT b.id, b.name, b.code FROM branches b
        JOIN user_branches ub ON ub.branch_id = b.id
@@ -199,9 +190,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// =============================================================================
-// 3. CURRENT USER & TENANT SESSION INFO
-// =============================================================================
+// GET ME
 router.get('/me', authenticateToken, async (req, res) => {
   try {
     const userRes = await query(
@@ -213,7 +202,7 @@ router.get('/me', authenticateToken, async (req, res) => {
     );
 
     const settingsRes = await query(
-      'SELECT brand_name, logo_url, primary_color, secondary_color, rx_header_text, invoice_footer_text, currency_symbol, features FROM tenant_settings WHERE tenant_id = $1',
+      'SELECT brand_name, logo_url, primary_color, secondary_color, gradient_colors, rx_header_text, invoice_footer_text, currency_symbol, features FROM tenant_settings WHERE tenant_id = $1',
       [req.user.tenantId]
     );
 
